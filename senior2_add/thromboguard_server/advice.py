@@ -24,9 +24,18 @@ BASE = ("قراءة تخطيط القلب غير اعتيادية (هذا فحص
         "أعد القياس بعد بضع دقائق وأنت ساكن.")
 
 
+SEVERE = ("اطلب الإسعاف أو تقييماً طبياً طارئاً فوراً، ولا تنتظر لترى هل تتحسن نسبة الأكسجين.\n"
+          "هذا فحص أولي وليس تشخيصاً، لكن نسبة الأكسجين منخفضة جداً.\n"
+          "• أخبر شخصاً قريباً منك فوراً ولا تبقَ وحدك.\n"
+          "• اجلس أو استلقِ بوضع مريح وتوقف عن أي مجهود.\n"
+          "• لا تقد السيارة بنفسك.")
+
+
 def template_advice(p):
-    extra = []
     spo2, hr = p.get("spo2"), p.get("heart_rate")
+    if spo2 and spo2 < 90:      # very low SpO2: emergency first, nothing before it, no "re-measure" line
+        return SEVERE
+    extra = []
     if spo2 and spo2 < 94: extra.append(f"• نسبة الأكسجين ({spo2:.0f}%) أقل من المعتاد؛ تأكد أن الحساس ملامس للجلد جيداً وأعد القياس.")
     if hr and (hr > 120 or hr < 50): extra.append(f"• النبض ({hr:.0f}) خارج المعتاد؛ ارتح وأعد القياس.")
     return BASE + ("\n" + "\n".join(extra) if extra else "")
@@ -72,8 +81,18 @@ def llm_advice(p):
     return claude_advice(p)
 
 
+def _only_arabic_or_ascii(t):
+    """True if every letter is Arabic or plain ASCII. A stray Hebrew/Cyrillic/CJK letter inside a word (LLM glitch) -> False."""
+    for ch in t:
+        if ch.isalpha() and ord(ch) > 127 and not (
+                "\u0600" <= ch <= "\u06FF" or "\u0750" <= ch <= "\u077F" or "\uFB50" <= ch <= "\uFDFF" or "\uFE70" <= ch <= "\uFEFF"):
+            return False
+    return True
+
+
 def _trusted(t, p):
     if not (t and 20 <= len(t) <= 1200 and "إسعاف" in t): return False
+    if not _only_arabic_or_ascii(t): return False               # LLM glitch: letters of another script inside the text
     spo2 = p.get("spo2")
     if spo2 and spo2 < 90 and "إسعاف" not in t[:200] and "طوارئ" not in t[:200]:   # very low SpO2: emergency must come first
         return False

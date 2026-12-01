@@ -34,3 +34,17 @@ assert advice.make_advice(p2, llm=lambda x: long_first)["source"] == "template"
 urllib.request.urlopen = orig
 os.environ.pop("GEMINI_API_KEY")
 print("GEMINI TESTS PASSED")
+
+# --- very low SpO2: the fixed template must put the emergency first and must not delay it ---
+sv = advice.template_advice(dict(spo2=85, heart_rate=80))
+assert sv.startswith("اطلب الإسعاف") and "أعد القياس" not in sv
+assert "إسعاف" in advice.make_advice(dict(spo2=85), llm=lambda x: None)["advice"][:60]
+print("SEVERE TEMPLATE PASSED")
+
+# --- LLM glitch: Hebrew letters inside an Arabic word -> rejected -> template ---
+glitch = "اجلس وارتح وتوجه للמרכز الطبي اليوم، واطلب الإسعاف فوراً إذا ظهر ألم بالصدر أو ضيق نفس. هذا فحص أولي."
+assert advice.make_advice(p, llm=lambda x: glitch)["source"] == "template"
+clean = glitch.replace("للמרכز", "للمركز")
+assert advice.make_advice(p, llm=lambda x: clean)["source"] == "llm"
+assert advice.make_advice(p, llm=lambda x: "اجلس وارتح. SpO2 91% واطلب الإسعاف فوراً إذا ظهر ألم بالصدر أو ضيق نفس.")["source"] == "llm"   # ASCII letters/digits are fine
+print("SCRIPT FILTER PASSED")
