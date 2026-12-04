@@ -10,6 +10,10 @@ on:
         description: 'Laptop IP on the Wi-Fi (run ipconfig, IPv4 Address)'
         type: string
         default: '192.168.1.107'
+      server_url:
+        description: 'Public server URL (https://...). If filled, it replaces the IP above. Leave empty for the laptop.'
+        type: string
+        default: ''
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,15 +29,27 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Check the IP format
+      - name: Check the server address
         env:
           SERVER_IP: ${{ inputs.server_ip }}
+          SERVER_URL: ${{ inputs.server_url }}
         run: |
-          [[ "$SERVER_IP" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "server_ip must look like 192.168.1.107"; exit 1; }
+          if [ -n "$SERVER_URL" ]; then
+            [[ "$SERVER_URL" =~ ^https?://[A-Za-z0-9._:/-]+$ ]] || { echo "server_url must look like https://name.hf.space"; exit 1; }
+          else
+            [[ "$SERVER_IP" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "server_ip must look like 192.168.1.107"; exit 1; }
+          fi
       - name: Set server address (build only)
         env:
           SERVER_IP: ${{ inputs.server_ip }}
-        run: sed -i "s|http://[0-9.]*:8000|http://${SERVER_IP}:8000|" lib/config.dart
+          SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          if [ -n "$SERVER_URL" ]; then
+            URL="${SERVER_URL%/}"
+            sed -i "s|const String kApiBaseUrl = '[^']*';|const String kApiBaseUrl = '${URL}';|" lib/config.dart
+          else
+            sed -i "s|http://[0-9.]*:8000|http://${SERVER_IP}:8000|" lib/config.dart
+          fi
       - name: Use the real device (build only)
         if: ${{ inputs.use_device }}
         run: sed -i "s|const bool kUseSimulator = true;|const bool kUseSimulator = false;|" lib/config.dart
