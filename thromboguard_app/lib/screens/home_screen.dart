@@ -9,12 +9,20 @@ class HomeScreen extends StatelessWidget {
   final PatientProfile? profile;
   final VitalReading? current;
 
-  const HomeScreen({super.key, required this.profile, required this.current});
+  /// Shown instead of the spinner while there is no reading yet (device mode:
+  /// "looking for the device", "attach the electrodes", ...).
+  final Widget? waiting;
+
+  /// If set, shown instead of everything else (device mode: connected but the ECG is not attached).
+  final Widget? override;
+
+  const HomeScreen({super.key, required this.profile, required this.current, this.waiting, this.override});
 
   @override
   Widget build(BuildContext context) {
+    if (override != null) return override!;
     final r = current;
-    if (r == null) return const Center(child: CircularProgressIndicator());
+    if (r == null) return waiting ?? const Center(child: CircularProgressIndicator());
     final tip = PtbxlService.generateHealthTip(r);
 
     switch (r.risk) {
@@ -365,6 +373,99 @@ class _CriticalHome extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------
+// Device connected but no ECG result (electrodes off / still measuring)
+// ---------------------------------------------------------------------
+class DeviceLiveHome extends StatelessWidget {
+  final int hr, spo2;
+  final bool fingerOff;
+  final bool ecgNotAttached; // false = still collecting data
+  final String? offlineReason; // non-null = the device is not connected
+  const DeviceLiveHome({
+    super.key,
+    required this.hr,
+    required this.spo2,
+    required this.fingerOff,
+    required this.ecgNotAttached,
+    this.offlineReason,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (offlineReason != null) {
+      const nc = 'Not connected';
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          _RiskBanner(
+            title: 'Device not connected',
+            subtitle: offlineReason!,
+            tag: 'Offline',
+            bg: const Color(0xFFF1F5F9),
+            border: AppColors.mutedGrey,
+            titleColor: AppColors.navy,
+            subtitleColor: const Color(0xFF64748B),
+            tagBg: AppColors.mutedGrey,
+          ),
+          _Panel(
+            title: 'LIVE METRICS',
+            icon: Icons.monitor_heart_outlined,
+            child: Column(children: const [
+              _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: nc),
+              _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: nc),
+              _VitalRow(icon: Icons.fingerprint, label: 'PPG Stream', value: nc),
+              _VitalRow(icon: Icons.show_chart, label: 'ECG Trace', value: nc),
+            ]),
+          ),
+        ],
+      );
+    }
+    final ppg = fingerOff ? 'No finger' : (hr > 0 ? 'Stable' : 'Measuring...');
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      children: [
+        _RiskBanner(
+          title: 'Device connected',
+          subtitle: ecgNotAttached ? 'ECG electrodes are not attached' : 'Collecting ECG data...',
+          tag: ecgNotAttached ? 'No ECG' : 'Checking',
+          bg: const Color(0xFFF1F5F9),
+          border: AppColors.mutedGrey,
+          titleColor: AppColors.navy,
+          subtitleColor: const Color(0xFF64748B),
+          tagBg: AppColors.mutedGrey,
+        ),
+        _Panel(
+          title: 'LIVE METRICS',
+          icon: Icons.monitor_heart_outlined,
+          child: Column(children: [
+            _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: hr > 0 ? '$hr bpm' : 'Not available'),
+            _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: spo2 > 0 ? '$spo2 %' : 'Not available'),
+            _VitalRow(icon: Icons.fingerprint, label: 'PPG Stream', value: ppg),
+            _VitalRow(
+                icon: Icons.show_chart,
+                label: 'ECG Trace',
+                value: ecgNotAttached ? 'Not attached' : 'Checking...'),
+          ]),
+        ),
+        if (ecgNotAttached)
+          _Panel(
+            title: 'HOW TO ATTACH',
+            icon: Icons.info_outline,
+            child: const _AiCard(
+              title: 'Attach the electrodes to your chest',
+              body: 'Red: upper right chest, under the collarbone.\nYellow: lower left ribs.\nGreen: lower right ribs.\n'
+                  'Use a battery or power bank only (never while charging from the mains).',
+              borderColor: AppColors.blue,
+              bg: Color(0xFFF0F7FF),
+              titleColor: AppColors.navy,
+              bodyColor: Color(0xFF4A5568),
+            ),
+          ),
+      ],
     );
   }
 }
