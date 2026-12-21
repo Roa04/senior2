@@ -8,6 +8,19 @@ import 'reading_source.dart';
 
 enum BleStatus { bluetoothOff, scanning, connecting, connected, disconnected }
 
+/// unknown = not enough ECG yet, notAttached = flat line / no usable signal, ok = analysed.
+enum EcgState { unknown, notAttached, ok }
+
+/// What the device is measuring right now (shown on Home even without an ECG result).
+class LiveVitals {
+  final int hr, spo2;
+  final bool fingerOff;
+  final EcgState ecg;
+  const LiveVitals({this.hr = 0, this.spo2 = 0, this.fingerOff = false, this.ecg = EcgState.unknown});
+  LiveVitals copyWith({int? hr, int? spo2, bool? fingerOff, EcgState? ecg}) => LiveVitals(
+      hr: hr ?? this.hr, spo2: spo2 ?? this.spo2, fingerOff: fingerOff ?? this.fingerOff, ecg: ecg ?? this.ecg);
+}
+
 /// Real data source: connects to the ESP32 chest device over BLE, buffers the
 /// ECG, sends it to the cloud AI every [kAnalyzeEverySeconds] and emits a
 /// VitalReading. Reconnects automatically (FR-02 / NFR-02).
@@ -23,6 +36,7 @@ class BleReadingSource implements ReadingSource {
   final _controller = StreamController<VitalReading>.broadcast();
   final ValueNotifier<BleStatus> status = ValueNotifier(BleStatus.disconnected);
   final ValueNotifier<String?> cloudError = ValueNotifier(null);
+  final ValueNotifier<LiveVitals> live = ValueNotifier(const LiveVitals());
 
   bool _running = false;
   BluetoothDevice? _device;
@@ -58,6 +72,7 @@ class BleReadingSource implements ReadingSource {
     _controller.close();
     status.dispose();
     cloudError.dispose();
+    live.dispose();
   }
 
   // ---------------- connection ----------------
@@ -115,6 +130,8 @@ class BleReadingSource implements ReadingSource {
       await _ecgSub?.cancel();
       await _connSub?.cancel();
       _setStatus(BleStatus.disconnected);
+      _ecg.clear();
+      if (_running) live.value = const LiveVitals();
       if (_running) await Future.delayed(const Duration(seconds: 3));
     }
   }
@@ -131,6 +148,7 @@ class BleReadingSource implements ReadingSource {
     _spo2 = v[2];
     _fall = (v[3] & 0x01) != 0;
     _fingerOff = (v[3] & 0x02) != 0;
+    if (_running) live.value = live.value.copyWith(hr: _hr, spo2: _spo2, fingerOff: _fingerOff);
   }
 
   void _onEcg(List<int> v) {
@@ -148,7 +166,24 @@ class BleReadingSource implements ReadingSource {
     if (_analyzing || !_running) return;
     if (status.value != BleStatus.connected) return;
     // NOTE: the ECG is analysed even when the PPG has no valid reading; the server treats HR/SpO2 = 0 as "missing".
-    if (_ecg.length < kEcgSampleRate * 5) return; // need >= 5 s
+    if (_ecg.length < kEcgSampleRate * 5) {
+      cloudError.value = 'Connected. Waiting for ECG data from the device...';
+      live.value = live.value.copyWith(ecg: EcgState.unknown);
+      return; // need >= 5 s
+    }
+    // Flat line = electrodes not attached (the device sends a constant value when the leads are off).
+    // Detected here, so the message appears at once and does not depend on the server.
+    var lo = _ecg.first, hi = _ecg.first;
+    for (final x in _ecg) {
+      if (x < lo) lo = x;
+      if (x > hi) hi = x;
+    }
+    if (hi - lo < 8) {
+      cloudError.value = 'No ECG signal. Attach the electrodes to your chest '
+          '(red: upper right, yellow: lower left, green: lower right).';
+      live.value = live.value.copyWith(ecg: EcgState.notAttached);
+      return;
+    }
     _analyzing = true;
     try {
       final window = List<double>.from(_ecg);
@@ -160,10 +195,12 @@ class BleReadingSource implements ReadingSource {
         profile: profile(),
       );
       cloudError.value = null;
+      live.value = live.value.copyWith(ecg: EcgState.ok);
       if (_controller.isClosed) return;
       _controller.add(_toReading(res, window));
     } on CloudSignalException catch (e) {
       cloudError.value = '${e.message}. Check the electrodes and stay still.';
+      live.value = live.value.copyWith(ecg: EcgState.notAttached);
       debugPrint('Signal problem: $e');
     } catch (e) {
       cloudError.value = 'AI server unreachable. Check Wi-Fi and server.';
