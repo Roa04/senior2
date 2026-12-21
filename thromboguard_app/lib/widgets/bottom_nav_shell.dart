@@ -164,7 +164,9 @@ class _BottomNavShellState extends State<BottomNavShell> {
   Widget build(BuildContext context) {
     final active = r() ;
     final pages = [
-      HomeScreen(profile: _profile, current: _current),
+      _service is BleReadingSource
+          ? _DeviceHome(source: _service as BleReadingSource, profile: _profile, current: _current)
+          : HomeScreen(profile: _profile, current: _current),
       HistoryScreen(log: _log),
       ProfileScreen(profile: _profile),
     ];
@@ -201,6 +203,105 @@ class _BottomNavShellState extends State<BottomNavShell> {
   Color r() {
     if (_current?.risk == RiskLevel.critical) return AppColors.red;
     return AppColors.blue;
+  }
+}
+
+/// Device mode Home: normal screen when there is a fresh result; otherwise the live
+/// values the device does measure, with "Not attached" where the ECG is missing.
+class _DeviceHome extends StatelessWidget {
+  final BleReadingSource source;
+  final PatientProfile profile;
+  final VitalReading? current;
+  const _DeviceHome({required this.source, required this.profile, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<BleStatus>(
+      valueListenable: source.status,
+      builder: (context, st, _) => ValueListenableBuilder<LiveVitals>(
+        valueListenable: source.live,
+        builder: (context, lv, _) {
+          Widget? override;
+          if (st != BleStatus.connected) {
+            override = DeviceLiveHome(
+              hr: 0,
+              spo2: 0,
+              fingerOff: false,
+              ecgNotAttached: false,
+              offlineReason: st == BleStatus.bluetoothOff
+                  ? 'Bluetooth is off. Turn it on to connect.'
+                  : (st == BleStatus.disconnected
+                      ? 'Looking for the device... make sure it is switched on and close to the phone.'
+                      : 'Connecting to the device...'),
+            );
+          } else if (lv.ecg != EcgState.ok || current == null) {
+            override = DeviceLiveHome(
+              hr: lv.hr,
+              spo2: lv.spo2,
+              fingerOff: lv.fingerOff,
+              ecgNotAttached: lv.ecg == EcgState.notAttached,
+            );
+          }
+          return HomeScreen(
+            profile: profile,
+            current: current,
+            waiting: _WaitingPanel(source: source),
+            override: override,
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Shown on the Home tab until the first reading arrives (device mode), so the
+/// user sees WHY nothing is shown instead of an endless spinner.
+class _WaitingPanel extends StatelessWidget {
+  final BleReadingSource source;
+  const _WaitingPanel({required this.source});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<BleStatus>(
+      valueListenable: source.status,
+      builder: (context, s, _) => ValueListenableBuilder<String?>(
+        valueListenable: source.cloudError,
+        builder: (context, err, _) {
+          IconData icon = Icons.bluetooth_searching;
+          String text;
+          bool busy = false;
+          switch (s) {
+            case BleStatus.bluetoothOff:
+              icon = Icons.bluetooth_disabled;
+              text = 'Bluetooth is off. Turn it on to connect the device.';
+            case BleStatus.scanning:
+            case BleStatus.connecting:
+            case BleStatus.disconnected:
+              text = 'Looking for the ThromboGuard device...\nMake sure it is switched on and close to the phone.';
+              busy = true;
+            case BleStatus.connected:
+              if (err != null) {
+                icon = err.startsWith('No ECG') ? Icons.monitor_heart_outlined : Icons.info_outline;
+                text = err;
+              } else {
+                text = 'Connected. Waiting for the first result (about 10 seconds)...';
+                busy = true;
+              }
+          }
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 56, color: AppColors.mutedGrey),
+                const SizedBox(height: 16),
+                Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, height: 1.4)),
+                if (busy) ...[const SizedBox(height: 18), const CircularProgressIndicator()],
+              ]),
+            ),
+          );
+        },
+      ),
+    );
   }
 }
 
