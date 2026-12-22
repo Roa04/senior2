@@ -36,6 +36,9 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+String _hrText(int v) => v > 0 ? '$v bpm' : 'Not available';
+String _spo2Text(int v) => v > 0 ? '$v %' : 'Not available';
+
 // ---------------------------------------------------------------------
 // Shared bits
 // ---------------------------------------------------------------------
@@ -230,8 +233,8 @@ class _NormalHome extends StatelessWidget {
           title: 'LIVE METRICS',
           icon: Icons.monitor_heart_outlined,
           child: Column(children: [
-            _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: '${r.heartRate} bpm'),
-            _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: '${r.spo2} %'),
+            _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: _hrText(r.heartRate)),
+            _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: _spo2Text(r.spo2)),
             _VitalRow(icon: Icons.fingerprint, label: 'PPG Stream', value: r.ppgStatus),
             _VitalRow(icon: Icons.show_chart, label: 'ECG Trace', value: r.risk.label),
           ]),
@@ -280,8 +283,8 @@ class _AbnormalHome extends StatelessWidget {
           title: 'VITAL SIGNS',
           icon: Icons.monitor_heart_outlined,
           child: Column(children: [
-            _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: '${r.heartRate} bpm'),
-            _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: '${r.spo2} %'),
+            _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: _hrText(r.heartRate)),
+            _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: _spo2Text(r.spo2)),
             _VitalRow(icon: Icons.fingerprint, label: 'PPG Stream', value: r.ppgStatus),
             _VitalRow(icon: Icons.show_chart, label: 'ECG Trace', value: r.ecg.scpCodes.keys.first),
           ]),
@@ -353,8 +356,8 @@ class _CriticalHome extends StatelessWidget {
             title: 'LIVE METRICS',
             icon: Icons.monitor_heart_outlined,
             child: Column(children: [
-              _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: '${r.heartRate} bpm', alert: true),
-              _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: '${r.spo2} %', alert: true),
+              _VitalRow(icon: Icons.favorite, label: 'Heart Rate', value: _hrText(r.heartRate), alert: true),
+              _VitalRow(icon: Icons.air, label: 'SpO₂ Oxygen', value: _spo2Text(r.spo2), alert: true),
               _VitalRow(icon: Icons.fingerprint, label: 'PPG Stream', value: r.ppgStatus, alert: true),
               _VitalRow(icon: Icons.show_chart, label: 'ECG Trace', value: r.ecg.scpCodes.keys.first, alert: true),
             ]),
