@@ -221,9 +221,9 @@ class _DeviceHome extends StatelessWidget {
       builder: (context, st, _) => ValueListenableBuilder<LiveVitals>(
         valueListenable: source.live,
         builder: (context, lv, _) {
-          Widget? override;
+          Widget? shown;
           if (st != BleStatus.connected) {
-            override = DeviceLiveHome(
+            shown = DeviceLiveHome(
               hr: 0,
               spo2: 0,
               fingerOff: false,
@@ -235,7 +235,7 @@ class _DeviceHome extends StatelessWidget {
                       : 'Connecting to the device...'),
             );
           } else if (lv.ecg != EcgState.ok || current == null) {
-            override = DeviceLiveHome(
+            shown = DeviceLiveHome(
               hr: lv.hr,
               spo2: lv.spo2,
               fingerOff: lv.fingerOff,
@@ -246,7 +246,7 @@ class _DeviceHome extends StatelessWidget {
             profile: profile,
             current: current,
             waiting: _WaitingPanel(source: source),
-            override: override,
+            overrideChild: shown,
           );
         },
       ),
