@@ -14,13 +14,13 @@ class HomeScreen extends StatelessWidget {
   final Widget? waiting;
 
   /// If set, shown instead of everything else (device mode: connected but the ECG is not attached).
-  final Widget? override;
+  final Widget? overrideChild;
 
-  const HomeScreen({super.key, required this.profile, required this.current, this.waiting, this.override});
+  const HomeScreen({super.key, required this.profile, required this.current, this.waiting, this.overrideChild});
 
   @override
   Widget build(BuildContext context) {
-    if (override != null) return override!;
+    if (overrideChild != null) return overrideChild!;
     final r = current;
     if (r == null) return waiting ?? const Center(child: CircularProgressIndicator());
     final tip = PtbxlService.generateHealthTip(r);
