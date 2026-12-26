@@ -183,7 +183,8 @@ class _BottomNavShellState extends State<BottomNavShell> {
         ]),
       ),
       bottomNavigationBar: Container(
-        padding: const EdgeInsets.only(top: 10, bottom: 20),
+        // keep the buttons above the phone's own navigation bar / gesture area
+        padding: EdgeInsets.only(top: 10, bottom: 10 + MediaQuery.of(context).viewPadding.bottom),
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 15, offset: const Offset(0, -4))],
