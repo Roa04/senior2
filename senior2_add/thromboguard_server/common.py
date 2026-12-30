@@ -12,6 +12,7 @@ CLASSES = ["Normal", "Abnormal", "Critical"]   # 0, 1, 2
 def preprocess(x, fs_in, fs_out=FS, win=WIN):
     """x: 1-D raw ECG (any fs_in, e.g. 250 Hz from ESP32). Returns float32 array [win]."""
     x = np.asarray(x, dtype=np.float64)
+    x = x - x.mean()   # remove the ADC offset (~2048 counts): otherwise resample_poly's zero padding creates a big edge transient
     if fs_in != fs_out:
         g = gcd(int(fs_in), int(fs_out))
         x = resample_poly(x, int(fs_out) // g, int(fs_in) // g)
